@@ -189,7 +189,7 @@
         'use strict';
 
         /**
-- APIのベースURL
+         * APIのベースURL
          */
         const API_BASE_URL = <?= json_encode(
                                     rtrim((string) (getenv('API_URL') ?: ''), '/'),
@@ -197,7 +197,7 @@
                                 ) ?>;
 
         /**
-- APIエンドポイント
+         * APIエンドポイント
          */
         const API_ENDPOINTS = {
             info: '/user/user_info.php',
@@ -239,9 +239,9 @@
         let refreshTimer = null;
 
         /**
-- ページ上部（ヘッダー下端）から下方向へドロップダウンで状態変化メッセージを表示する
-- @param {string} text
-- @param {string} variant
+         * ページ上部（ヘッダー下端）から下方向へドロップダウンで状態変化メッセージを表示する
+         * @param {string} text
+         * @param {string} variant
          */
         function showStatusNotice(text, variant = 'success') {
             const area = document.getElementById('statusNoticeArea');
@@ -303,18 +303,18 @@
         }
 
         /**
-- APIのURLを生成する
-- @param {string} endpoint
-- @returns {string}
+         * APIのURLを生成する
+         * @param {string} endpoint
+         * @returns {string}
          */
         function getApiUrl(endpoint) {
             return API_BASE_URL + endpoint;
         }
 
         /**
-- CSRFトークンを取得する
-- fetch_csrf_token.phpによる埋め込みを利用する
-- @returns {string}
+         * CSRFトークンを取得する
+         * fetch_csrf_token.phpによる埋め込みを利用する
+         * @returns {string}
          */
         function getCsrfToken() {
             const csrfInput =
@@ -327,10 +327,10 @@
         }
 
         /**
-- CSRFトークンがDOMに挿入され、値が設定されるまで待機する。
-- valueプロパティだけが更新される実装にも対応するため、定期確認します。
-- @param {number} timeoutMs
-- @returns {Promise<string>}
+         * CSRFトークンがDOMに挿入され、値が設定されるまで待機する。
+         * valueプロパティだけが更新される実装にも対応するため、定期確認します。
+         * @param {number} timeoutMs
+         * @returns {Promise<string>}
          */
         function waitForCsrfToken(timeoutMs = 15000) {
             return new Promise((resolve, reject) => {
@@ -355,10 +355,10 @@
         }
 
         /**
-- APIリクエストを送信する。CSRFトークンが取得できるまで送信を開始しません。
-- @param {string} endpoint
-- @param {Object|null} body
-- @returns {Promise<{response: Response, data: Object}>}
+         * APIリクエストを送信する。CSRFトークンが取得できるまで送信を開始しません。
+         * @param {string} endpoint
+         * @param {Object|null} body
+         * @returns {Promise<{response: Response, data: Object}>}
          */
         async function requestApi(endpoint, body = {}) {
             const csrfToken = await waitForCsrfToken();
@@ -402,8 +402,8 @@
         }
 
         /**
-- 最新のユーザー情報を取得する
-- @returns {Promise<Object>}
+         * 最新のユーザー情報を取得する
+         * @returns {Promise<Object>}
          */
         async function fetchUserInfo() {
             const infoResult = await requestApi(
@@ -419,8 +419,8 @@
         }
 
         /**
-- ページを初期化する
-- 生成APIはセッション内の既存ユーザーを返すため、先に呼び出しても重複生成されません。
+         * ページを初期化する
+         * 生成APIはセッション内の既存ユーザーを返すため、先に呼び出しても重複生成されません。
          */
         async function initializePage() {
             if (isInitializing) {
@@ -481,7 +481,7 @@
         }
 
         /**
-- ユーザー情報をリアルタイム更新する
+         * ユーザー情報をリアルタイム更新する
          */
         async function refreshUserInfo() {
             if (!user || isFinished || isRefreshing || isInitializing) {
@@ -518,7 +518,7 @@
         }
 
         /**
-- リアルタイム更新のポーリングを開始する
+         * リアルタイム更新のポーリングを開始する
          */
         function startRealtimeRefresh() {
             stopRealtimeRefresh();
@@ -534,7 +534,7 @@
         }
 
         /**
-- リアルタイム更新のポーリングを停止する
+         * リアルタイム更新のポーリングを停止する
          */
         function stopRealtimeRefresh() {
             if (refreshTimer !== null) {
@@ -544,7 +544,7 @@
         }
 
         /**
-- ユーザー情報を表示する
+         * ユーザー情報を表示する
          */
         function renderUserInfo() {
             if (typeof user.token === 'string' && user.token.length > 0) {
@@ -575,7 +575,7 @@
         }
 
         /**
-- トークンからQRコードを生成する
+         * トークンからQRコードを生成する
          */
         function renderQRCode() {
             const qr = document.getElementById('qrcode');
@@ -615,7 +615,7 @@
         }
 
         /**
-- アカウント状態を表示する
+         * アカウント状態を表示する
          */
         function renderStatus() {
             const badge = document.getElementById('statusBadge');
@@ -632,9 +632,9 @@
 
             if (prevStatusState !== null && prevStatusState !== currentStatusState) {
                 if (currentStatusState === 'active') {
-                    showStatusNotice('wellcome', 'success');
+                    showStatusNotice('Welcome!', 'success');
                 } else if (prevStatusState === 'active' && currentStatusState !== 'active') {
-                    showStatusNotice('hi hi hi hi！ thank you', 'secondary');
+                    showStatusNotice('Thanks for playing!', 'secondary');
                 }
             }
 
@@ -673,10 +673,10 @@
         }
 
         /**
-- ポイント履歴と合計を表示する
+         * ポイント履歴と合計を表示する
          *
-- scores:
-- [{scoreId, score, storeId, storeName, createdAt}]
+         * scores:
+         * [{scoreId, score, storeId, storeName, createdAt}]
          */
         function renderScores() {
             const tbody = document.getElementById('scoreHistory');
@@ -737,7 +737,7 @@
         }
 
         /**
-- 履歴取得に失敗した場合の表示
+         * 履歴取得に失敗した場合の表示
          */
         function renderHistoryError() {
             const tbody = document.getElementById('scoreHistory');
@@ -755,8 +755,8 @@
         }
 
         /**
-- ハートビートを送信する
-- 1分に1回、セッションの生存を報告する
+         * ハートビートを送信する
+         * 1分に1回、セッションの生存を報告する
          */
         async function sendHeartbeat() {
             if (!user || isFinished) {
@@ -781,7 +781,7 @@
         }
 
         /**
-- ハートビートを開始する
+         * ハートビートを開始する
          */
         function startHeartbeat() {
             stopHeartbeat();
@@ -801,7 +801,7 @@
         }
 
         /**
-- ハートビートを停止する
+         * ハートビートを停止する
          */
         function stopHeartbeat() {
             if (heartbeatTimer !== null) {
@@ -811,9 +811,9 @@
         }
 
         /**
-- 日時を表示する
-- @param {string|Date|null} date
-- @returns {string}
+         * 日時を表示する
+         * @param {string|Date|null} date
+         * @returns {string}
          */
         function formatDate(date) {
             if (!date) {
@@ -838,8 +838,8 @@
         }
 
         /**
-- トークンをコピーする
-- @param {string} elementId
+         * トークンをコピーする
+         * @param {string} elementId
          */
         async function copyText(elementId) {
             const input = document.getElementById(elementId);
@@ -885,7 +885,7 @@
         }
 
         /**
-- ログアウトする
+         * ログアウトする
          */
         function logout() {
             if (confirm('ログアウトしますか？')) {
@@ -919,10 +919,10 @@
         }
 
         /**
-- メッセージを表示する
-- @param {string} elementId
-- @param {string} message
-- @param {string} type
+         * メッセージを表示する
+         * @param {string} elementId
+         * @param {string} message
+         * @param {string} type
          */
         function showMessage(elementId, message, type) {
             const element = document.getElementById(elementId);
@@ -939,6 +939,15 @@
 
         // ページ表示時に初期化する
         document.addEventListener('DOMContentLoaded', initializePage);
+
+        // ブラウザの戻る／進むキャッシュ（bfcache）から復帰した際にタイマーと最新情報を再開する
+        window.addEventListener('pageshow', function(event) {
+            if (event.persisted && user && !isFinished) {
+                startHeartbeat();
+                startRealtimeRefresh();
+                refreshUserInfo();
+            }
+        });
 
         // タブ再表示・画面復帰時に最新情報へ更新する
         document.addEventListener('visibilitychange', function() {
