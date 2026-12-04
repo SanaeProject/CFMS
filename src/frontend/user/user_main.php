@@ -38,6 +38,9 @@
 
 <body class="bg-light">
 
+    <!-- ページ上部（ヘッダー下端）から下方向へドロップダウンする通知エリア -->
+    <div id="statusNoticeArea" class="position-fixed top-0 start-50 translate-middle-x px-3 pt-2 text-center" style="z-index: 1080; max-width: 92vw;"></div>
+
     <!-- メインコンテンツ -->
     <main>
         <div class="container py-3" style="max-width: 900px;">
@@ -186,7 +189,7 @@
         'use strict';
 
         /**
-         * APIのベースURL
+- APIのベースURL
          */
         const API_BASE_URL = <?= json_encode(
                                     rtrim((string) (getenv('API_URL') ?: ''), '/'),
@@ -194,7 +197,7 @@
                                 ) ?>;
 
         /**
-         * APIエンドポイント
+- APIエンドポイント
          */
         const API_ENDPOINTS = {
             info: '/user/user_info.php',
@@ -205,8 +208,20 @@
         // ハートビートの送信間隔：1分
         const HEARTBEAT_INTERVAL = 60 * 1000;
 
+        // リアルタイム更新のポーリング間隔：5秒
+        const REFRESH_INTERVAL = 5 * 1000;
+
         // ユーザー情報
         let user = null;
+
+        // 現在描画済みのQRコード用トークン
+        let renderedQrToken = null;
+
+        // 直前のアカウント状態（'finished' | 'active' | 'inactive' | null）
+        let prevStatusState = null;
+
+        // 通知タイマー
+        let statusNoticeTimer = null;
 
         // アカウント終了状態
         let isFinished = false;
@@ -214,22 +229,92 @@
         // 初期化の重複実行防止
         let isInitializing = false;
 
+        // リアルタイム更新の重複実行防止
+        let isRefreshing = false;
+
         // ハートビートのタイマー
         let heartbeatTimer = null;
 
+        // リアルタイム更新のタイマー
+        let refreshTimer = null;
+
         /**
-         * APIのURLを生成する
-         * @param {string} endpoint
-         * @returns {string}
+- ページ上部（ヘッダー下端）から下方向へドロップダウンで状態変化メッセージを表示する
+- @param {string} text
+- @param {string} variant
+         */
+        function showStatusNotice(text, variant = 'success') {
+            const area = document.getElementById('statusNoticeArea');
+            if (!area) {
+                return;
+            }
+
+            if (statusNoticeTimer !== null) {
+                clearTimeout(statusNoticeTimer);
+                statusNoticeTimer = null;
+            }
+
+            area.replaceChildren();
+
+            const alertEl = document.createElement('div');
+            alertEl.className = 'alert alert-' + variant + ' shadow py-2 px-3 fw-bold mb-0';
+            alertEl.setAttribute('role', 'alert');
+            alertEl.textContent = text;
+
+            area.appendChild(alertEl);
+
+            if (typeof alertEl.animate === 'function') {
+                alertEl.animate(
+                    [
+                        { opacity: 0, transform: 'translateY(-100%)' },
+                        { opacity: 1, transform: 'translateY(0)' }
+                    ],
+                    {
+                        duration: 280,
+                        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                        fill: 'forwards'
+                    }
+                );
+            }
+
+            statusNoticeTimer = setTimeout(() => {
+                if (typeof alertEl.animate === 'function') {
+                    const closeAnim = alertEl.animate(
+                        [
+                            { opacity: 1, transform: 'translateY(0)' },
+                            { opacity: 0, transform: 'translateY(-100%)' }
+                        ],
+                        {
+                            duration: 220,
+                            easing: 'ease-in',
+                            fill: 'forwards'
+                        }
+                    );
+                    closeAnim.onfinish = () => {
+                        if (area.contains(alertEl)) {
+                            area.removeChild(alertEl);
+                        }
+                    };
+                } else if (area.contains(alertEl)) {
+                    area.removeChild(alertEl);
+                }
+                statusNoticeTimer = null;
+            }, 5000);
+        }
+
+        /**
+- APIのURLを生成する
+- @param {string} endpoint
+- @returns {string}
          */
         function getApiUrl(endpoint) {
             return API_BASE_URL + endpoint;
         }
 
         /**
-         * CSRFトークンを取得する
-         * fetch_csrf_token.phpによる埋め込みを利用する
-         * @returns {string}
+- CSRFトークンを取得する
+- fetch_csrf_token.phpによる埋め込みを利用する
+- @returns {string}
          */
         function getCsrfToken() {
             const csrfInput =
@@ -242,10 +327,10 @@
         }
 
         /**
-         * CSRFトークンがDOMに挿入され、値が設定されるまで待機する。
-         * valueプロパティだけが更新される実装にも対応するため、定期確認します。
-         * @param {number} timeoutMs
-         * @returns {Promise<string>}
+- CSRFトークンがDOMに挿入され、値が設定されるまで待機する。
+- valueプロパティだけが更新される実装にも対応するため、定期確認します。
+- @param {number} timeoutMs
+- @returns {Promise<string>}
          */
         function waitForCsrfToken(timeoutMs = 15000) {
             return new Promise((resolve, reject) => {
@@ -270,10 +355,10 @@
         }
 
         /**
-         * APIリクエストを送信する。CSRFトークンが取得できるまで送信を開始しません。
-         * @param {string} endpoint
-         * @param {Object|null} body
-         * @returns {Promise<{response: Response, data: Object}>}
+- APIリクエストを送信する。CSRFトークンが取得できるまで送信を開始しません。
+- @param {string} endpoint
+- @param {Object|null} body
+- @returns {Promise<{response: Response, data: Object}>}
          */
         async function requestApi(endpoint, body = {}) {
             const csrfToken = await waitForCsrfToken();
@@ -317,8 +402,25 @@
         }
 
         /**
-         * ページを初期化する
-         * 生成APIはセッション内の既存ユーザーを返すため、先に呼び出しても重複生成されません。
+- 最新のユーザー情報を取得する
+- @returns {Promise<Object>}
+         */
+        async function fetchUserInfo() {
+            const infoResult = await requestApi(
+                API_ENDPOINTS.info, {}
+            );
+            const info = infoResult.data.data;
+
+            if (!info || typeof info.token !== 'string') {
+                throw new Error('ユーザー情報APIのレスポンスが不正です。');
+            }
+
+            return info;
+        }
+
+        /**
+- ページを初期化する
+- 生成APIはセッション内の既存ユーザーを返すため、先に呼び出しても重複生成されません。
          */
         async function initializePage() {
             if (isInitializing) {
@@ -343,14 +445,7 @@
                 }
 
                 // ポイント履歴・合計・終了日時などを取得します。
-                const infoResult = await requestApi(
-                    API_ENDPOINTS.info, {}
-                );
-                const info = infoResult.data.data;
-
-                if (!info || typeof info.token !== 'string') {
-                    throw new Error('ユーザー情報APIのレスポンスが不正です。');
-                }
+                const info = await fetchUserInfo();
 
                 // ユーザーの特定にはtokenを使用し、DB内部IDはフロントエンドに公開しません。
                 user = {
@@ -362,6 +457,7 @@
                 renderScores();
                 renderStatus();
                 startHeartbeat();
+                startRealtimeRefresh();
 
             } catch (error) {
                 console.error('初期化エラー:', error);
@@ -385,15 +481,81 @@
         }
 
         /**
-         * ユーザー情報を表示する
+- ユーザー情報をリアルタイム更新する
+         */
+        async function refreshUserInfo() {
+            if (!user || isFinished || isRefreshing || isInitializing) {
+                return;
+            }
+
+            if (document.visibilityState === 'hidden') {
+                return;
+            }
+
+            isRefreshing = true;
+
+            try {
+                const info = await fetchUserInfo();
+
+                user = {
+                    ...user,
+                    ...info
+                };
+
+                renderUserInfo();
+                renderScores();
+                renderStatus();
+
+                if (isFinished) {
+                    stopRealtimeRefresh();
+                    stopHeartbeat();
+                }
+            } catch (error) {
+                console.error('リアルタイム更新エラー:', error);
+            } finally {
+                isRefreshing = false;
+            }
+        }
+
+        /**
+- リアルタイム更新のポーリングを開始する
+         */
+        function startRealtimeRefresh() {
+            stopRealtimeRefresh();
+
+            if (!user || isFinished) {
+                return;
+            }
+
+            refreshTimer = setInterval(
+                refreshUserInfo,
+                REFRESH_INTERVAL
+            );
+        }
+
+        /**
+- リアルタイム更新のポーリングを停止する
+         */
+        function stopRealtimeRefresh() {
+            if (refreshTimer !== null) {
+                clearInterval(refreshTimer);
+                refreshTimer = null;
+            }
+        }
+
+        /**
+- ユーザー情報を表示する
          */
         function renderUserInfo() {
             if (typeof user.token === 'string' && user.token.length > 0) {
                 document.getElementById('token').value = user.token;
                 document.getElementById('copyTokenButton').disabled = false;
 
-                renderQRCode();
+                if (renderedQrToken !== user.token) {
+                    renderQRCode();
+                }
             } else {
+                renderedQrToken = null;
                 document.getElementById('token').value = '取得できません';
                 document.getElementById('copyTokenButton').disabled = true;
 
@@ -413,7 +575,7 @@
         }
 
         /**
-         * トークンからQRコードを生成する
+- トークンからQRコードを生成する
          */
         function renderQRCode() {
             const qr = document.getElementById('qrcode');
@@ -423,11 +585,13 @@
             qrMessage.textContent = '';
 
             if (!user || !user.token) {
+                renderedQrToken = null;
                 qr.textContent = 'トークンがありません。';
                 return;
             }
 
             if (typeof QRCode === 'undefined') {
+                renderedQrToken = null;
                 qr.textContent = 'QRコードを生成できません。';
                 qrMessage.textContent =
                     'QRコード生成ライブラリを確認してください。';
@@ -441,6 +605,8 @@
                 correctLevel: QRCode.CorrectLevel.M
             });
 
+            renderedQrToken = user.token;
+
             document.getElementById('qrDescription').textContent =
                 'スタッフにこのQRコードを提示してください。';
 
@@ -449,7 +615,7 @@
         }
 
         /**
-         * アカウント状態を表示する
+- アカウント状態を表示する
          */
         function renderStatus() {
             const badge = document.getElementById('statusBadge');
@@ -459,6 +625,20 @@
             const isActive = user ? user.isActive : false;
 
             isFinished = Boolean(finishedAt);
+
+            const currentStatusState = isFinished ?
+                'finished' :
+                (isActive ? 'active' : 'inactive');
+
+            if (prevStatusState !== null && prevStatusState !== currentStatusState) {
+                if (currentStatusState === 'active') {
+                    showStatusNotice('wellcome', 'success');
+                } else if (prevStatusState === 'active' && currentStatusState !== 'active') {
+                    showStatusNotice('hi hi hi hi！ thank you', 'secondary');
+                }
+            }
+
+            prevStatusState = currentStatusState;
 
             if (isFinished) {
                 badge.className = 'badge bg-danger fs-6';
@@ -493,10 +673,10 @@
         }
 
         /**
-         * ポイント履歴と合計を表示する
+- ポイント履歴と合計を表示する
          *
-         * scores:
-         * [{scoreId, score, storeId, storeName, createdAt}]
+- scores:
+- [{scoreId, score, storeId, storeName, createdAt}]
          */
         function renderScores() {
             const tbody = document.getElementById('scoreHistory');
@@ -557,7 +737,7 @@
         }
 
         /**
-         * 履歴取得に失敗した場合の表示
+- 履歴取得に失敗した場合の表示
          */
         function renderHistoryError() {
             const tbody = document.getElementById('scoreHistory');
@@ -575,8 +755,8 @@
         }
 
         /**
-         * ハートビートを送信する
-         * 1分に1回、セッションの生存を報告する
+- ハートビートを送信する
+- 1分に1回、セッションの生存を報告する
          */
         async function sendHeartbeat() {
             if (!user || isFinished) {
@@ -601,13 +781,10 @@
         }
 
         /**
-         * ハートビートを開始する
+- ハートビートを開始する
          */
         function startHeartbeat() {
-            if (heartbeatTimer !== null) {
-                clearInterval(heartbeatTimer);
-                heartbeatTimer = null;
-            }
+            stopHeartbeat();
 
             if (!user || isFinished) {
                 return;
@@ -624,9 +801,19 @@
         }
 
         /**
-         * 日時を表示する
-         * @param {string|Date|null} date
-         * @returns {string}
+- ハートビートを停止する
+         */
+        function stopHeartbeat() {
+            if (heartbeatTimer !== null) {
+                clearInterval(heartbeatTimer);
+                heartbeatTimer = null;
+            }
+        }
+
+        /**
+- 日時を表示する
+- @param {string|Date|null} date
+- @returns {string}
          */
         function formatDate(date) {
             if (!date) {
@@ -651,8 +838,8 @@
         }
 
         /**
-         * トークンをコピーする
-         * @param {string} elementId
+- トークンをコピーする
+- @param {string} elementId
          */
         async function copyText(elementId) {
             const input = document.getElementById(elementId);
@@ -698,7 +885,7 @@
         }
 
         /**
-         * ログアウトする
+- ログアウトする
          */
         function logout() {
             if (confirm('ログアウトしますか？')) {
@@ -732,10 +919,10 @@
         }
 
         /**
-         * メッセージを表示する
-         * @param {string} elementId
-         * @param {string} message
-         * @param {string} type
+- メッセージを表示する
+- @param {string} elementId
+- @param {string} message
+- @param {string} type
          */
         function showMessage(elementId, message, type) {
             const element = document.getElementById(elementId);
@@ -753,12 +940,21 @@
         // ページ表示時に初期化する
         document.addEventListener('DOMContentLoaded', initializePage);
 
+        // タブ再表示・画面復帰時に最新情報へ更新する
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'visible') {
+                refreshUserInfo();
+            }
+        });
+
+        window.addEventListener('focus', function() {
+            refreshUserInfo();
+        });
+
         // ページを離れるときにタイマーを停止する
         window.addEventListener('pagehide', function() {
-            if (heartbeatTimer !== null) {
-                clearInterval(heartbeatTimer);
-                heartbeatTimer = null;
-            }
+            stopHeartbeat();
+            stopRealtimeRefresh();
         });
     </script>
 
