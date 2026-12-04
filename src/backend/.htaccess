@@ -1,3 +1,6 @@
 <Files ~ "(\.env)$">
     deny from all
 </Files>
+<If "%{REQUEST_URI} =~ m#^/vendor/#">
+    Require all denied
+</If>
