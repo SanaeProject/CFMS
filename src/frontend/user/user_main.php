@@ -245,9 +245,7 @@
          */
         function showStatusNotice(text, variant = 'success') {
             const area = document.getElementById('statusNoticeArea');
-            if (!area) {
-                return;
-            }
+            if (!area) return;
 
             if (statusNoticeTimer !== null) {
                 clearTimeout(statusNoticeTimer);
@@ -255,51 +253,239 @@
             }
 
             area.replaceChildren();
+            area.className = '';
 
-            const alertEl = document.createElement('div');
-            alertEl.className = 'alert alert-' + variant + ' shadow py-2 px-3 fw-bold mb-0';
-            alertEl.setAttribute('role', 'alert');
-            alertEl.textContent = text;
+            const isSuccess = variant === 'success';
+            const reducedMotion = window.matchMedia(
+                '(prefers-reduced-motion: reduce)'
+            ).matches;
 
-            area.appendChild(alertEl);
+            // フルスクリーン背景
+            Object.assign(area.style, {
+                position: 'fixed',
+                inset: '0',
+                width: '100%',
+                height: '100%',
+                maxWidth: 'none',
+                padding: '0',
+                zIndex: '2000',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                background: isSuccess ?
+                    'radial-gradient(circle at center, rgba(25,180,120,0.92), rgba(5,65,65,0.97))' : 'radial-gradient(circle at center, rgba(70,80,95,0.94), rgba(15,20,30,0.98))',
+                backdropFilter: 'blur(12px)',
+                opacity: '0'
+            });
 
-            if (typeof alertEl.animate === 'function') {
-                alertEl.animate(
-                    [
-                        { opacity: 0, transform: 'translateY(-100%)' },
-                        { opacity: 1, transform: 'translateY(0)' }
-                    ],
-                    {
-                        duration: 280,
+            // 中央コンテンツ
+            const content = document.createElement('div');
+
+            Object.assign(content.style, {
+                position: 'relative',
+                zIndex: '2',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                padding: '30px',
+                color: '#fff',
+                opacity: '0',
+                transform: 'scale(0.7)'
+            });
+
+            // 大きなアイコン
+            const icon = document.createElement('div');
+
+            icon.textContent = isSuccess ? '✓' : '✦';
+
+            Object.assign(icon.style, {
+                width: '110px',
+                height: '110px',
+                borderRadius: '50%',
+                border: '3px solid rgba(255,255,255,0.8)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '65px',
+                fontWeight: 'bold',
+                background: 'rgba(255,255,255,0.12)',
+                boxShadow: '0 0 50px rgba(255,255,255,0.25)',
+                marginBottom: '30px'
+            });
+
+            // タイトル
+            const title = document.createElement('h1');
+
+            title.textContent = isSuccess ?
+                'WELCOME!' :
+                'THANKS FOR PLAYING!';
+
+            Object.assign(title.style, {
+                fontSize: 'clamp(2rem, 7vw, 4.5rem)',
+                fontWeight: '900',
+                letterSpacing: '0.08em',
+                margin: '0 0 15px',
+                textShadow: '0 0 25px rgba(255,255,255,0.4)'
+            });
+
+            // サブメッセージ
+            const subtitle = document.createElement('p');
+
+            subtitle.textContent = text;
+
+            Object.assign(subtitle.style, {
+                fontSize: 'clamp(1rem, 3vw, 1.5rem)',
+                letterSpacing: '0.12em',
+                opacity: '0.85',
+                margin: '0'
+            });
+
+            content.append(icon, title, subtitle);
+            area.appendChild(content);
+
+            // 背景のアニメーション
+            if (!reducedMotion && typeof area.animate === 'function') {
+                area.animate(
+                    [{
+                            opacity: 0
+                        },
+                        {
+                            opacity: 1
+                        }
+                    ], {
+                        duration: 700,
+                        easing: 'ease-out',
+                        fill: 'forwards'
+                    }
+                );
+
+                // 中央コンテンツの登場
+                content.animate(
+                    [{
+                            opacity: 0,
+                            transform: 'scale(0.7) translateY(40px)',
+                            filter: 'blur(15px)'
+                        },
+                        {
+                            opacity: 1,
+                            transform: 'scale(1.08) translateY(-5px)',
+                            filter: 'blur(0)'
+                        },
+                        {
+                            opacity: 1,
+                            transform: 'scale(1) translateY(0)',
+                            filter: 'blur(0)'
+                        }
+                    ], {
+                        duration: 1000,
                         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
                         fill: 'forwards'
                     }
                 );
+
+                // アイコンの登場
+                icon.animate(
+                    [{
+                            opacity: 0,
+                            transform: 'scale(0) rotate(-90deg)'
+                        },
+                        {
+                            opacity: 1,
+                            transform: 'scale(1.2) rotate(10deg)'
+                        },
+                        {
+                            opacity: 1,
+                            transform: 'scale(1) rotate(0)'
+                        }
+                    ], {
+                        duration: 900,
+                        easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+                        fill: 'forwards'
+                    }
+                );
+
+                // 背景の光のリング
+                const ring = document.createElement('div');
+
+                Object.assign(ring.style, {
+                    position: 'absolute',
+                    width: 'min(70vw, 70vh)',
+                    aspectRatio: '1',
+                    border: '2px solid rgba(255,255,255,0.35)',
+                    borderRadius: '50%',
+                    pointerEvents: 'none',
+                    zIndex: '1'
+                });
+
+                area.appendChild(ring);
+
+                ring.animate(
+                    [{
+                            opacity: 0,
+                            transform: 'scale(0.3)'
+                        },
+                        {
+                            opacity: 0.8,
+                            transform: 'scale(1)'
+                        },
+                        {
+                            opacity: 0,
+                            transform: 'scale(1.6)'
+                        }
+                    ], {
+                        duration: 1600,
+                        easing: 'ease-out',
+                        fill: 'forwards'
+                    }
+                );
+
+            } else {
+                area.style.opacity = '1';
+                content.style.opacity = '1';
+                content.style.transform = 'none';
             }
 
+            // 自動終了
             statusNoticeTimer = setTimeout(() => {
-                if (typeof alertEl.animate === 'function') {
-                    const closeAnim = alertEl.animate(
-                        [
-                            { opacity: 1, transform: 'translateY(0)' },
-                            { opacity: 0, transform: 'translateY(-100%)' }
-                        ],
-                        {
-                            duration: 220,
+                if (!area.contains(content)) {
+                    statusNoticeTimer = null;
+                    return;
+                }
+
+                const close = () => {
+                    area.replaceChildren();
+                    area.className = '';
+                    area.removeAttribute('style');
+                    statusNoticeTimer = null;
+                };
+
+                if (!reducedMotion && typeof area.animate === 'function') {
+                    const fadeOut = area.animate(
+                        [{
+                                opacity: 1,
+                                transform: 'scale(1)'
+                            },
+                            {
+                                opacity: 0,
+                                transform: isSuccess ?
+                                    'scale(1.08)' : 'scale(0.96)'
+                            }
+                        ], {
+                            duration: 700,
                             easing: 'ease-in',
                             fill: 'forwards'
                         }
                     );
-                    closeAnim.onfinish = () => {
-                        if (area.contains(alertEl)) {
-                            area.removeChild(alertEl);
-                        }
-                    };
-                } else if (area.contains(alertEl)) {
-                    area.removeChild(alertEl);
+
+                    fadeOut.onfinish = close;
+                } else {
+                    close();
                 }
-                statusNoticeTimer = null;
-            }, 5000);
+
+            }, 3500);
         }
 
         /**
