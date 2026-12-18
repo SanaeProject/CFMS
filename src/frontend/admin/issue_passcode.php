@@ -186,6 +186,7 @@
                                 <th scope="col">最終応答日時</th>
                                 <th scope="col">状態</th>
                                 <th scope="col">得点</th>
+                                <th scope="col">操作</th>
                             </tr>
                         </thead>
                         <tbody id="expired-users-table">
@@ -214,6 +215,9 @@
 
         const EXPIRED_USERS_API =
             `${API_BASE_URL}/admin/expired.php`;
+
+        const FINISH_USER_API =
+            `${API_BASE_URL}/admin/finish_user.php`;
 
         // 再ログイン画面のパス（user_login.php の実際の配置場所に合わせて変更）
         const RELOGIN_PATH = '/user/user_login.php';
@@ -334,6 +338,45 @@
 
             element.hidden = false;
         }
+
+        async function finishUser(token, button) {
+
+            if (!confirm(
+                    `ユーザー「${token}」を終了しますか？\nこの操作は取り消せません。`
+                )) {
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = '処理中...';
+
+            try {
+
+                const data = await callApi(
+                    FINISH_USER_API, {
+                        token
+                    }
+                );
+
+                alert(data.message);
+
+                await renderExpiredUsers();
+
+            } catch (error) {
+
+                alert(
+                    error.message ||
+                    'ユーザーの終了に失敗しました。'
+                );
+
+            } finally {
+
+                button.disabled = false;
+                button.textContent = '終了';
+
+            }
+        }
+
 
         function getCsrfToken() {
 
@@ -552,7 +595,7 @@
                             'td'
                         );
 
-                    cell.colSpan = 5;
+                    cell.colSpan = 6;
 
                     cell.className =
                         'text-center text-secondary py-4';
@@ -633,13 +676,42 @@
                             );
 
                         scoreCell.textContent = user.score ?? 0;
+                        const actionCell =
+                            document.createElement('td');
+
+                        const finishButton =
+                            document.createElement('button');
+
+                        finishButton.type = 'button';
+
+                        finishButton.className =
+                            'btn btn-outline-danger btn-sm';
+
+                        finishButton.textContent = '終了';
+
+                        finishButton.addEventListener(
+                            'click',
+                            async function() {
+
+                                await finishUser(
+                                    user.userToken,
+                                    finishButton
+                                );
+
+                            }
+                        );
+
+                        actionCell.appendChild(
+                            finishButton
+                        );
 
                         row.append(
                             tokenCell,
                             storeCell,
                             heartbeatCell,
                             statusCell,
-                            scoreCell
+                            scoreCell,
+                            actionCell
                         );
 
                         expiredUsersTable.appendChild(
